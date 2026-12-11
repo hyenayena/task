@@ -25,6 +25,8 @@ export type TaskFormSpec = {
 	save: (values: TaskFormValues) => void;
 	validateKey: (key: string, taken: string[]) => string | undefined;
 	onDone: (action: TaskFormAction) => void;
+	/** Set in a yena app: saving is a call to the service; the form stays open until it closes itself. */
+	submit?: (values: TaskFormValues, action: TaskFormAction) => void;
 };
 
 const BUTTONS = [
@@ -70,6 +72,10 @@ export function taskForm(control: MountControl, spec: TaskFormSpec): UiElement {
 			onButton={(id, values) => {
 				if (id === 'cancel') {
 					control.close();
+					return undefined;
+				}
+				if (spec.submit) {
+					spec.submit(toTaskValues(values), id === 'discuss' ? 'discuss' : 'save');
 					return undefined;
 				}
 				spec.save(toTaskValues(values));

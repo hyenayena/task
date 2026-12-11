@@ -8,6 +8,6 @@ export const depsFor = (dataDir: string): {md: string; isolated: () => string[]}
 	isolated: () => isolatedProjects(dataDir),
 });
 
-const plugin: ModulePlugin = host => [createTaskCommand({...depsFor(host.dataDir), log: host.log ?? noopLog})];
+const plugin: ModulePlugin = host => [createTaskCommand({...depsFor(host.dataDir), log: host.log ?? noopLog, ...(host.registerUi && {registerUi: host.registerUi})})];
 
 export default plugin;

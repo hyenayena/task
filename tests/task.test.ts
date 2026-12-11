@@ -5,7 +5,8 @@ import path from 'node:path';
 import {after, describe, it} from 'node:test';
 import type {CommandContext, Logger, StyledBlock} from '../../../src/api.js';
 import {plainLines, renderStyled} from '../src/kit.js';
-import {createTaskCommand} from '../src/commands.js';
+import {createTaskCommand, readFormSave} from '../src/commands.js';
+import type {UiCalls} from '../../../src/api.js';
 import plugin, {depsFor} from '../src/index.js';
 import {distance, parseQuery, rank, summaryOf, words} from '../src/search.js';
 import {yamlValue} from '../src/frontmatter.js';
@@ -614,6 +615,38 @@ describe('task form', () => {
 		validate = el.props.add.validate;
 		assert.equal(validate('Owner', [{id: 'extra:0', label: 'Owner', value: 'me'}]), 'taken');
 		assert.equal(validate('Due', []), undefined);
+	});
+});
+
+describe('task form in a yena app', () => {
+	it('opens as a view; its save comes back as a call with the form\'s token, then the form is closed', async () => {
+		isolate('web');
+		let calls: UiCalls | undefined;
+		const remote = createTaskCommand({md, isolated: () => isolatedNow, log: noopLog, now: () => new Date('2026-10-23T12:00:00Z'), registerUi: c => void (calls = c)});
+		const printed: string[] = [];
+		let token = '';
+		let shown: Record<string, unknown> | undefined;
+		const ctx: CommandContext = {
+			print: t => void printed.push(t),
+			clear() {},
+			exit() {},
+			view: async spec => {
+				assert.equal(spec.kind, 'module');
+				const data = spec.data as {module: string; view: string; props: Record<string, unknown>};
+				assert.deepEqual([data.module, data.view], ['task', 'form']);
+				shown = data.props;
+				token = String(data.props['form']);
+				assert.throws(() => calls!['save']!({form: token, values: {id: '', name: '', status: 'todo', type: '', parent: '', description: '', fields: []}, action: 'save'}), /description/i);
+				calls!['save']!({form: token, values: {id: '', name: 'App form', status: 'todo', type: '', parent: '', description: 'Made in the app', fields: [{key: 'Priority', value: 'high'}]}, action: 'save'});
+			},
+		};
+		await remote.run(['new'], ctx);
+		assert.equal(shown?.['title'], 'New task · web');
+		assert.ok(!Object.values(shown!).some(v => typeof v === 'function'), 'only data goes to the app');
+		assert.match(printed.join('\n'), /Created web\/TASK-\d+/);
+		assert.throws(() => calls!['save']!({form: token, values: {id: '', name: '', status: 'todo', type: '', parent: '', description: 'x', fields: []}, action: 'save'}), /closed/);
+		assert.throws(() => readFormSave({form: 'x', values: {id: 1}, action: 'save'}), /Invalid/);
+		assert.throws(() => readFormSave({form: 'x', values: {id: '', name: '', status: '', type: '', parent: '', description: '', fields: []}, action: 'run'}), /Invalid/);
 	});
 });
 

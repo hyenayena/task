@@ -1,6 +1,7 @@
+import {randomUUID} from 'node:crypto';
 import {lstatSync, mkdirSync, rmSync} from 'node:fs';
 import path from 'node:path';
-import type {Command, CommandContext, Logger, SpanTone, StyledBlock, Subcommand} from '../../../src/api.js';
+import type {Command, CommandContext, Logger, SpanTone, StyledBlock, Subcommand, UiCalls} from '../../../src/api.js';
 import {commandError, decorLine, line, printStyled, rule, span, table, textBlock} from './kit.js';
 import {noopLog} from './log.js';
 import {rank} from './search.js';
@@ -53,14 +54,46 @@ import {
 	withStatus,
 	writeStatuses,
 } from './tasks.js';
-import type {TaskFormAction, TaskFormValues} from './ui/task-form.js';
+import type {TaskFormAction, TaskFormSpec, TaskFormValues} from './ui/task-form.js';
 
 export type TaskDeps = {
 	md: string;
 	isolated: () => string[];
 	log?: Logger;
 	now?: () => Date;
+	/** Set in yena's service: the form's calls from a yena app (`registerUi`). */
+	registerUi?: (calls: UiCalls) => void;
 };
+
+/** What the form in a yena app sends with "save": checked here before anything is written. */
+export function readFormSave(v: unknown): {form: string; values: TaskFormValues; action: TaskFormAction} {
+	const bad = (what: string): never => {
+		throw new Error(`Invalid form: ${what}`);
+	};
+	if (typeof v !== 'object' || v === null) return bad('save');
+	const r = v as Record<string, unknown>;
+	const text = (x: unknown, what: string, max = 64 * 1024): string => (typeof x === 'string' && x.length <= max ? x : bad(what));
+	const form = text(r['form'], 'form', 64);
+	const action = r['action'] === 'discuss' ? 'discuss' : r['action'] === 'save' ? 'save' : bad('action');
+	const values = (typeof r['values'] === 'object' && r['values'] !== null ? r['values'] : bad('values')) as Record<string, unknown>;
+	const fields = Array.isArray(values['fields']) && values['fields'].length <= 64 ? values['fields'] : bad('fields');
+	return {
+		form,
+		action,
+		values: {
+			id: text(values['id'], 'id', 200),
+			name: text(values['name'] ?? '', 'name', 400),
+			status: text(values['status'], 'status', 200),
+			type: text(values['type'], 'type', 200),
+			parent: text(values['parent'], 'parent', 200),
+			description: text(values['description'], 'description'),
+			fields: fields.map((f: unknown) => {
+				const o = (typeof f === 'object' && f !== null ? f : bad('field')) as Record<string, unknown>;
+				return {key: text(o['key'], 'field', 200), value: text(o['value'], 'field')};
+			}),
+		},
+	};
+}
 
 const NEW_USAGE = 'task new [project] [--id <id>] [--name <name>] [--status <status>] [--type task|epic] [--parent <epic-id>] [description…]';
 const STATUS_USAGE = 'task status [project] <id> [status]';
@@ -252,7 +285,8 @@ function checkExtras(fields: Field[]): Field[] {
 	return out;
 }
 
-const canShowForm = (ctx: CommandContext): boolean => ctx.mount !== undefined && !ctx.headless && ctx.signal === undefined;
+// The console's own view, or a yena app's (its run has a signal, and the form shows there).
+const canShowForm = (ctx: CommandContext): boolean => (ctx.mount !== undefined && !ctx.headless && ctx.signal === undefined) || ctx.view !== undefined;
 
 const discussMessage = (name: string, file: string): string =>
 	`Let's discuss task ${name} (${file}). Read it, ask me what is unclear and suggest what to add or change; change the task only after I agree.`;
@@ -260,6 +294,16 @@ const discussMessage = (name: string, file: string): string =>
 export function createTaskCommand(deps: TaskDeps): Command {
 	const log = deps.log ?? noopLog;
 	const now = deps.now ?? (() => new Date());
+	// Forms open in a yena app, by token: their save runs here, as the console's form would.
+	const forms = new Map<string, (values: TaskFormValues, action: TaskFormAction) => void>();
+	deps.registerUi?.({
+		save: arg => {
+			const {form, values, action} = readFormSave(arg);
+			const save = forms.get(form);
+			if (!save) throw new Error('This form is closed; open it again');
+			save(values, action);
+		},
+	});
 
 	const info = (t: Task): {status: string; text: string; epic: boolean; parent: string | undefined} => {
 		const text = readTask(t.file);
@@ -748,55 +792,71 @@ export function createTaskCommand(deps: TaskDeps): Command {
 		const editableDescription = body === undefined || body === '' || isOneLine(body);
 		let saved: {task: Task; action: TaskFormAction} | undefined;
 		let host: unknown;
-		await ctx.mount!(control => {
-			host = control.host;
-			return ui.taskForm(control, {
-				title: existing ? `Edit task · ${label(existing)}` : `New task · ${project}`,
-				project,
-				id: existing?.id ?? preset.id ?? nextAutoId(listTasks(deps.md, project)),
-				isNew: existing === undefined,
-				status: (text && statusOf(text)) || preset.status || firstStatus(readStatuses(deps.md, project)),
-				statusHint: `one of: ${allowedText(project)}`,
-				type: (text && typeOf(text)) || preset.type || 'task',
-				typeHint: 'task or epic',
-				parent: (text && parentOf(text)) || preset.parent || '',
-				parentHint: `id of an epic in ${project} (empty: none)`,
-				description: editableDescription ? body || preset.description || '' : `${cut(firstLineOf(body ?? ''), LIST_TEXT_MAX)} (${(body ?? '').split('\n').length} lines: edit the file)`,
-				descriptionReadOnly: !editableDescription,
-				fields: text ? formFields(text) : [],
-				namePlaceholder: preset.name ?? 'spaces allowed; the file name is its kebab-case form; default: the first words of the description',
-				validateKey: (key, taken) => {
-					try {
-						checkExtraKey(key, taken);
-						return undefined;
-					} catch (error) {
-						return (error as Error).message;
-					}
-				},
-				save: values => {
-					if (existing) {
-						update(existing, values, editableDescription);
-						saved = {task: existing, action: 'save'};
-						return;
-					}
-					const name = values.name || preset.name;
-					const made = create({
-						project,
-						...(values.id !== '' && {id: values.id}),
-						...(name && {name}),
-						status: values.status,
-						...(values.type.trim() !== '' && {type: values.type}),
-						...(values.parent.trim() !== '' && {parent: values.parent.trim()}),
-						description: values.description,
-						fields: values.fields,
-					});
-					saved = {task: made.task, action: 'save'};
-				},
-				onDone: action => {
-					if (saved) saved.action = action;
-				},
+		const spec: TaskFormSpec = {
+			title: existing ? `Edit task · ${label(existing)}` : `New task · ${project}`,
+			project,
+			id: existing?.id ?? preset.id ?? nextAutoId(listTasks(deps.md, project)),
+			isNew: existing === undefined,
+			status: (text && statusOf(text)) || preset.status || firstStatus(readStatuses(deps.md, project)),
+			statusHint: `one of: ${allowedText(project)}`,
+			type: (text && typeOf(text)) || preset.type || 'task',
+			typeHint: 'task or epic',
+			parent: (text && parentOf(text)) || preset.parent || '',
+			parentHint: `id of an epic in ${project} (empty: none)`,
+			description: editableDescription ? body || preset.description || '' : `${cut(firstLineOf(body ?? ''), LIST_TEXT_MAX)} (${(body ?? '').split('\n').length} lines: edit the file)`,
+			descriptionReadOnly: !editableDescription,
+			fields: text ? formFields(text) : [],
+			namePlaceholder: preset.name ?? 'spaces allowed; the file name is its kebab-case form; default: the first words of the description',
+			validateKey: (key, taken) => {
+				try {
+					checkExtraKey(key, taken);
+					return undefined;
+				} catch (error) {
+					return (error as Error).message;
+				}
+			},
+			save: values => {
+				if (existing) {
+					update(existing, values, editableDescription);
+					saved = {task: existing, action: 'save'};
+					return;
+				}
+				const name = values.name || preset.name;
+				const made = create({
+					project,
+					...(values.id !== '' && {id: values.id}),
+					...(name && {name}),
+					status: values.status,
+					...(values.type.trim() !== '' && {type: values.type}),
+					...(values.parent.trim() !== '' && {parent: values.parent.trim()}),
+					description: values.description,
+					fields: values.fields,
+				});
+				saved = {task: made.task, action: 'save'};
+			},
+			onDone: action => {
+				if (saved) saved.action = action;
+			},
+		};
+		if (!ctx.mount && ctx.view) {
+			// A yena app's form: its save comes back as a call while the view is open (the token is this form's).
+			const form = randomUUID();
+			forms.set(form, (values, action) => {
+				spec.save(values);
+				spec.onDone(action);
 			});
-		}, {target: 'panel'});
+			const {save: _save, validateKey: _validate, onDone: _done, submit: _submit, ...plain} = spec;
+			try {
+				await ctx.view({kind: 'module', data: {module: 'task', view: 'form', props: {...plain, form}}});
+			} finally {
+				forms.delete(form);
+			}
+		} else {
+			await ctx.mount!(control => {
+				host = control.host;
+				return ui.taskForm(control, spec);
+			}, {target: 'panel'});
+		}
 		if (!saved) {
 			ctx.print(existing ? `${label(existing)} not changed.` : 'No task created.');
 			return;
@@ -823,7 +883,10 @@ export function createTaskCommand(deps: TaskDeps): Command {
 			const isolated = deps.isolated();
 			if (isolated.length === 0) throw commandError('not-isolated', 'No project is isolated; run "project isolate <name>" first');
 			if (isolated.length === 1) project = isolated[0];
-			else {
+			else if (!ctx.mount && ctx.dialog) {
+				project = await ctx.dialog.prompt({kind: 'choice', label: 'New task · which project?', choices: isolated.slice(0, 50)});
+				if (project === undefined) return;
+			} else {
 				const ui = await import('./ui/task-form.js');
 				await ctx.mount!(control => ui.projectPicker(control, isolated, picked => void (project = picked)), {target: 'panel'});
 				if (project === undefined) return;
