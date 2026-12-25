@@ -1,7 +1,8 @@
 {
 	"name": "task",
-	"version": "0.10.6",
+	"version": "0.10.7",
 	"category": "dev",
+	"skill": "SKILL.md",
 	"description": "Task files in each project's docs (md/projects/<name>/tasks): fill and edit them in a form or with commands, and search them by id, name and text (archived ones are hidden from the list); each project has its own list of statuses; epics group tasks through a parent property",
 	"runtime": "node",
 	"entry": "src/index.ts",

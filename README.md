@@ -8,6 +8,7 @@ Some tasks are routine and come back. Before a new task the assistant looks for 
 |---|---|
 | Category | `dev` |
 | Commands | `task` |
+| Skill | [SKILL.md](SKILL.md), how an assistant uses it |
 | Depends on | `project` (its docs folders hold the tasks; it says what is isolated), `core` (its kit draws the form) |
 | Data | none of its own: the task files live in the md hub |
 
