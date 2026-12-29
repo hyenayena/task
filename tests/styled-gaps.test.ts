@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {after, describe, it} from 'node:test';
 import type {CommandContext, Logger, StyledBlock} from '../../../src/api.js';
-import {plainLines, renderStyled} from '../src/kit.js';
+import {plainLines, renderStyled} from '../src/deps/core.js';
 import {createTaskCommand} from '../src/commands.js';
 
 const tmp = realpathSync(mkdtempSync(path.join(tmpdir(), 'task-gaps-')));

@@ -3,15 +3,15 @@ import {existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {after, describe, it} from 'node:test';
-import type {CommandContext, Logger, StyledBlock} from '../../../src/api.js';
-import {plainLines, renderStyled} from '../src/kit.js';
-import {createTaskCommand, readFormSave} from '../src/commands.js';
-import type {UiCalls} from '../../../src/api.js';
+import type {CommandContext, Logger, StyledBlock, UiCalls} from '../../../src/api.js';
+import {plainLines, renderStyled} from '../src/deps/core.js';
+import {createTaskCommand} from '../src/commands.js';
+import {readFormSave} from '../src/commands/args.js';
 import plugin, {depsFor} from '../src/index.js';
 import {distance, parseQuery, rank, summaryOf, words} from '../src/search.js';
 import {yamlValue} from '../src/frontmatter.js';
 import {checkDescription, checkFieldKey, checkFieldValue, checkStatus, checkTitle, descriptionOf, extraFields, fieldOf, fieldsOf, formFields, listTasks, looksLikeId, nameIn, nextAutoId, parseFileName, slugOf, statusOf, type Task, template, withDescription, withField, withoutField, withStatus} from '../src/tasks.js';
-import type {FormField, FormValue} from '../src/ui/kit.js';
+import type {FormField, FormValue} from '../src/deps/core-ui.js';
 
 const tmp = realpathSync(mkdtempSync(path.join(tmpdir(), 'task-')));
 after(() => rmSync(tmp, {recursive: true, force: true}));
@@ -559,7 +559,7 @@ describe('task form', () => {
 		assert.deepEqual(cancelled.printed, ['No task created.']);
 		const r = await formRun(['new', 'api'], [{button: 'discuss', edit: setValue('description', 'Rate limits')}], {runLine: () => false});
 		assert.match(r.printed[0]!, /^Created api\/TASK-1: /);
-		assert.match(r.printed[1]!, /^No chat to discuss it in \(the claude module is missing\)\. Ask the assistant: Let's discuss task api\/TASK-1/);
+		assert.match(r.printed[1]!, /^No chat to discuss it in \(no chat provider is installed\)\. Ask the assistant: Let's discuss task api\/TASK-1/);
 		isolate();
 		await assert.rejects(formRun(['new'], []), /No project is isolated/);
 	});

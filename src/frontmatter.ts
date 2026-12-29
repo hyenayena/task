@@ -22,6 +22,7 @@ function unquote(raw: string): string {
 			const s: unknown = JSON.parse(v);
 			if (typeof s === 'string') return s;
 		} catch {
+			// quiet: not JSON: taken without its quotes
 		}
 		return v.slice(1, -1);
 	}

@@ -1,7 +1,7 @@
 import React from 'react';
 import type {MountControl, UiElement} from '../../../../src/api.js';
 import type {Field} from '../tasks.js';
-import {Form, ListPicker, type FormField, type FormValue} from './kit.js';
+import {Form, ListPicker, type FormField, type FormValue} from '../deps/core-ui.js';
 
 export type TaskFormValues = {id: string; name: string; status: string; type: string; parent: string; description: string; fields: Field[]};
 
