@@ -8,7 +8,7 @@ Some tasks are routine and come back. Before a new task the assistant looks for 
 |---|---|
 | Category | `dev` |
 | Commands | `task` |
-| Skill | [SKILL.md](SKILL.md), how an assistant uses it |
+| Skill | [skills/task/SKILL.md](skills/task/SKILL.md), how an assistant uses it |
 | Depends on | `project` (its docs folders hold the tasks; it says what is isolated), `core` (its kit draws the form) |
 | Data | none of its own: the task files live in the md hub |
 
@@ -88,12 +88,12 @@ A description of several lines is shown read-only (`<first line> (N lines: edit 
 | File in `src/` | What it holds |
 |---|---|
 | `index.ts` | The plugin; the docs root and the isolation check come from the project module |
-| `commands.ts` | The `task` command |
+| `commands.ts`, `commands/` | The `task` command; a file each for its larger parts |
 | `tasks.ts` | Names, listing, numbering, built-in properties, type and parent, project statuses and their file, template, exclusive create, bounded reads |
 | `frontmatter.ts` | Reads and edits the properties and the body; pure |
 | `search.ts` | Ranking |
 | `ui/task-form.tsx` | The form and the project picker, loaded only when shown |
-| `ui/kit.ts` | core's kit `Form`, `ListPicker` |
+| `deps/core-ui.ts` | core's kit `Form`, `ListPicker` |
 | `deps/project.ts` | project's `docsRootFor`, `isolatedProjects`, `isProjectName` |
 
 Tests: `npm test`.

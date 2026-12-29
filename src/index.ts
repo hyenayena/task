@@ -1,7 +1,7 @@
 import type {ModulePlugin} from '../../../src/api.js';
 import {createTaskCommand} from './commands.js';
 import {docsRootFor, isolatedProjects} from './deps/project.js';
-import {noopLog} from './log.js';
+import {noopLog} from './deps/host.js';
 
 export const depsFor = (dataDir: string): {md: string; isolated: () => string[]} => ({
 	md: docsRootFor(dataDir),

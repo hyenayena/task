@@ -1,6 +1,7 @@
 ---
 name: task
 description: Keep a project's work in task files - create, find, update and group tasks (epics, statuses, extra fields) with the task console command. Use before planning work in a project (search similar past tasks), when the user mentions a task or its id, and when work ends and its outcome should be recorded.
+commands: task
 ---
 
 # Tasks

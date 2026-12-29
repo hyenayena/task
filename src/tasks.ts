@@ -1,8 +1,9 @@
-import {closeSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, renameSync, rmSync, writeFileSync, constants} from 'node:fs';
+import {closeSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, writeFileSync, constants} from 'node:fs';
 import path from 'node:path';
+import {writeFileAtomicSync} from './deps/host.js';
 import {isProjectName} from './deps/project.js';
-import {commandError} from './kit.js';
-import {bodyOf, type Field, fieldOf, fieldsOf, render, withBody, withField, withoutField} from './frontmatter.js';
+import {commandError} from './deps/core.js';
+import {bodyOf, type Field, fieldOf, fieldsOf, render, withBody, withField} from './frontmatter.js';
 
 export {type Field, fieldOf, fieldsOf, withField, withoutField} from './frontmatter.js';
 
@@ -226,12 +227,9 @@ export function rewriteTask(file: string, change: (text: string) => string): voi
 }
 
 function replaceFile(file: string, text: string, mode: number): void {
-	const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
 	try {
-		writeFileSync(tmp, text, {flag: 'wx', mode});
-		renameSync(tmp, file);
+		writeFileAtomicSync(file, text, {mode});
 	} catch (error) {
-		rmSync(tmp, {force: true});
 		throw new Error(`Cannot write ${file}: ${(error as NodeJS.ErrnoException).code ?? 'write failed'}`);
 	}
 }

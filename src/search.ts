@@ -1,5 +1,5 @@
 import {bodyOf, bodyStart, fieldOf} from './frontmatter.js';
-import {commandError} from './kit.js';
+import {commandError} from './deps/core.js';
 import type {Task} from './tasks.js';
 
 export type Line = {line: number; text: string};
